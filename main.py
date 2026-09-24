@@ -9,7 +9,6 @@ from config import TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, INTERVALO_VERIFICACAO_MINUT
 
 ARQUIVO_HISTORICO = "historico_enviados.json"
 
-# Blacklist de palavras fora do escopo Tech/Gamer
 PALAVRAS_PROIBIDAS = [
     "cabelo", "barba", "bebedouro", "ar condicionado", "ar-condicionado", 
     "barbeador", "aparador", "cortador", "ventilador de mesa", "umidificador",
@@ -66,14 +65,16 @@ def enviar_mensagem_telegram(texto, imagem_url=None):
         return False
 
 def rodar_bot():
-    print("🚀 Bot iniciado com rotação rígida de categorias e histórico em JSON!")
+    print("🚀 Bot iniciado com modo de diagnóstico detalhado!")
     itens_enviados = carregar_historico()
+    print(f"📦 Total de itens no histórico persistente: {len(itens_enviados)}")
 
     while True:
-        print("\n🔍 Buscando novas ofertas qualificadas...")
+        print("\n🔍 Buscando novas ofertas na Shopee...")
         ofertas = buscar_ofertas_shopee()
         
-        # Embaralha os produtos para ter diversidade
+        print(f"📊 Total de ofertas brutas encontradas no ciclo: {len(ofertas)}")
+        
         random.shuffle(ofertas)
         
         enviadas_no_ciclo = 0
@@ -88,17 +89,19 @@ def rodar_bot():
             titulo = oferta.get("title", "")
             categoria = oferta.get("categoria", "")
 
-            # 1. Trava por ID (histórico persistente)
+            # Trava 1: Histórico
             if item_id in itens_enviados:
+                print(f"🚫 Ignorado (Já no histórico): {titulo[:35]}")
                 continue
             
-            # 2. Blacklist de itens indesejados
+            # Trava 2: Blacklist
             if not eh_produto_relevante(titulo):
+                print(f"🚫 Ignorado (Blacklist): {titulo[:35]}")
                 continue
 
-            # 3. REGRA DE ROTAÇÃO: Máximo 1 produto da mesma categoria por ciclo
-            # Evita mandar múltiplos mouses, teclados ou placas no mesmo ciclo
+            # Trava 3: Categoria duplicada no mesmo ciclo
             if categoria in categorias_enviadas_no_ciclo:
+                print(f"🚫 Ignorado (Categoria '{categoria}' já enviada neste ciclo): {titulo[:35]}")
                 continue
 
             mensagem = formatar_mensagem_telegram(oferta)
@@ -107,6 +110,7 @@ def rodar_bot():
             sucesso = enviar_mensagem_telegram(mensagem, imagem)
             
             if sucesso:
+                print(f"✅ Enviado com sucesso: {titulo[:35]}")
                 itens_enviados.add(item_id)
                 salvar_historico(itens_enviados)
                 
@@ -114,9 +118,11 @@ def rodar_bot():
                     categorias_enviadas_no_ciclo.add(categoria)
                     
                 enviadas_no_ciclo += 1
-                time.sleep(6) # Espaçamento de 6 segundos entre postagens
+                time.sleep(6)
+            else:
+                print(f"❌ Falha ao enviar para o Telegram: {titulo[:35]}")
         
-        print(f"✅ Ciclo concluído com {enviadas_no_ciclo} ofertas variadas.")
+        print(f"🏁 Ciclo concluído. {enviadas_no_ciclo} oferta(s) enviada(s).")
         print(f"⏳ Aguardando {INTERVALO_VERIFICACAO_MINUTOS} minutos até a próxima busca...")
         time.sleep(INTERVALO_VERIFICACAO_MINUTOS * 60)
 
