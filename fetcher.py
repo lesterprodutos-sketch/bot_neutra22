@@ -11,10 +11,8 @@ from config import (
 )
 
 def e_produto_valido(item, termo_busca):
-    """ Valida se o produto cabe no teto do orçamento e tem preço válido """
     try:
         preco_promocional = float(item.get("price", 0))
-        
         if preco_promocional <= 0:
             return False
 
@@ -25,8 +23,7 @@ def e_produto_valido(item, termo_busca):
             return False
 
         return True
-    except Exception as e:
-        print(f"Erro ao validar item: {e}")
+    except Exception:
         return False
 
 def gerar_assinatura_shopee(payload_str, timestamp):
@@ -38,15 +35,12 @@ def buscar_ofertas_shopee():
     random.shuffle(termos_pesquisa)
     
     ofertas_encontradas = []
-    termos_rodada = termos_pesquisa[:40]
-
     url = "https://open-api.affiliate.shopee.com.br/graphql"
 
-    for termo in termos_rodada:
-        teto = LIMITES_PRECO.get(termo, PRECO_MAXIMO_PADRAO)
+    # Pesquisa termo por termo, mas pega apenas os melhores de cada categoria
+    for termo in termos_pesquisa:
         timestamp = int(time.time())
 
-        # GraphQL Query corrigida (sem o campo incompativel priceBeforeDiscount)
         query = """
         query productOfferV2($keyword: String, $limit: Int) {
           productOfferV2(keyword: $keyword, limit: $limit) {
@@ -65,7 +59,7 @@ def buscar_ofertas_shopee():
             "query": query,
             "variables": {
                 "keyword": termo,
-                "limit": 10
+                "limit": 5
             }
         }
 
@@ -78,17 +72,13 @@ def buscar_ofertas_shopee():
         }
 
         try:
-            response = requests.post(url, headers=headers, data=payload_str, timeout=10)
+            response = requests.post(url, headers=headers, data=payload_str, timeout=8)
             
             if response.status_code == 200:
                 data = response.json()
-                
-                if "errors" in data:
-                    print(f"⚠️ API Shopee Recusou '{termo}': {data['errors'][0].get('message')}")
-                    continue
-
                 items = data.get("data", {}).get("productOfferV2", {}).get("nodes", []) or []
 
+                count_categoria = 0
                 for item in items:
                     if e_produto_valido(item, termo):
                         preco = float(item.get("price", 0))
@@ -99,11 +89,14 @@ def buscar_ofertas_shopee():
                             "price": preco,
                             "old_price": preco,
                             "link": item.get("offerLink"),
-                            "image": item.get("imageUrl")
+                            "image": item.get("imageUrl"),
+                            "categoria": termo.lower().strip()
                         })
-            else:
-                print(f"❌ Erro HTTP {response.status_code} na Shopee para '{termo}'")
+                        count_categoria += 1
+                        # Adiciona no máximo 2 opções válidas por palavra-chave para não poluir
+                        if count_categoria >= 2:
+                            break
         except Exception as e:
-            print(f"❌ Falha de conexão ao buscar '{termo}': {e}")
+            print(f"❌ Erro na busca de '{termo}': {e}")
 
     return ofertas_encontradas
