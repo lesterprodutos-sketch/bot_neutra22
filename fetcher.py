@@ -49,7 +49,7 @@ def buscar_ofertas_shopee():
     random.shuffle(termos_pesquisa)
     
     ofertas_encontradas = []
-    termos_rodada = termos_pesquisa[:5]
+    termos_rodada = termos_pesquisa[:40]
 
     for termo in termos_rodada:
         teto = LIMITES_PRECO.get(termo, PRECO_MAXIMO_PADRAO)
