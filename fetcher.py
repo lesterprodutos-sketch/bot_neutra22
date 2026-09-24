@@ -38,8 +38,7 @@ def buscar_ofertas_shopee():
     random.shuffle(termos_pesquisa)
     
     ofertas_encontradas = []
-    # Testamos 15 termos por ciclo para evitar throttling da API
-    termos_rodada = termos_pesquisa[:15]
+    termos_rodada = termos_pesquisa[:40]
 
     url = "https://open-api.affiliate.shopee.com.br/graphql"
 
@@ -47,7 +46,7 @@ def buscar_ofertas_shopee():
         teto = LIMITES_PRECO.get(termo, PRECO_MAXIMO_PADRAO)
         timestamp = int(time.time())
 
-        # Query GraphQL simplificada
+        # GraphQL Query corrigida (sem o campo incompativel priceBeforeDiscount)
         query = """
         query productOfferV2($keyword: String, $limit: Int) {
           productOfferV2(keyword: $keyword, limit: $limit) {
@@ -55,7 +54,6 @@ def buscar_ofertas_shopee():
               itemId
               productName
               price
-              priceBeforeDiscount
               offerLink
               imageUrl
             }
@@ -71,7 +69,6 @@ def buscar_ofertas_shopee():
             }
         }
 
-        # Formatacao estrita do JSON para a assinatura SHA256
         payload_str = json.dumps(payload, separators=(',', ':'))
         signature = gerar_assinatura_shopee(payload_str, timestamp)
 
@@ -86,23 +83,22 @@ def buscar_ofertas_shopee():
             if response.status_code == 200:
                 data = response.json()
                 
-                # Exibe se a API GraphQL retornou erros internos de autenticacao/query
                 if "errors" in data:
                     print(f"⚠️ API Shopee Recusou '{termo}': {data['errors'][0].get('message')}")
                     continue
 
                 items = data.get("data", {}).get("productOfferV2", {}).get("nodes", []) or []
-                print(f"🔎 Termo '{termo}' -> Retornou {len(items)} produtos da API.")
+                print(f"🔎 Termo '{termo}' -> Encontrados {len(items)} produtos na API.")
 
                 for item in items:
                     if e_produto_valido(item, termo):
-                        preco_antigo = float(item.get("priceBeforeDiscount") or item.get("price") or 0)
+                        preco = float(item.get("price", 0))
                         
                         ofertas_encontradas.append({
                             "item_id": str(item.get("itemId")),
                             "title": item.get("productName"),
-                            "price": float(item.get("price")),
-                            "old_price": preco_antigo if preco_antigo > float(item.get("price")) else float(item.get("price")),
+                            "price": preco,
+                            "old_price": preco,  # Mantem padronizado para o formatter
                             "link": item.get("offerLink"),
                             "image": item.get("imageUrl")
                         })
