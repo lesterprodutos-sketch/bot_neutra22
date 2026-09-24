@@ -6,30 +6,24 @@ import hashlib
 from config import (
     LIMITES_PRECO, 
     PRECO_MAXIMO_PADRAO, 
-    DESCONTO_MINIMO_PERCENTUAL,
     SHOPEE_APP_KEY,
     SHOPEE_APP_SECRET
 )
 
 def e_produto_valido(item, termo_busca):
-    """ Valida se o produto está dentro do desconto e preço máximo aceitável """
+    """ Valida se o produto cabe no teto do orçamento e tem preço válido """
     try:
-        preco_original = float(item.get("price_before_discount", 0) or item.get("price", 0))
         preco_promocional = float(item.get("price", 0))
         
-        if preco_original <= 0 or preco_promocional <= 0:
+        # Se preço for 0 ou inválido, descarta
+        if preco_promocional <= 0:
             return False
 
-        # 1. Validação do Desconto Real
-        desconto_calculado = ((preco_original - preco_promocional) / preco_original) * 100
-        if desconto_calculado < DESCONTO_MINIMO_PERCENTUAL:
-            return False
-
-        # 2. Validação do Teto Máximo de Preço
+        # Validação do Teto Máximo de Preço por Categoria
         termo_limpo = termo_busca.lower().strip()
         teto_maximo = LIMITES_PRECO.get(termo_limpo, PRECO_MAXIMO_PADRAO)
 
-        # Se ultrapassar o teto estipulado para a categoria, descarta
+        # Regra de Ouro: Se o produto custa até o limite que você definiu, ele é VÁLIDO!
         if preco_promocional > teto_maximo:
             return False
 
@@ -39,12 +33,10 @@ def e_produto_valido(item, termo_busca):
         return False
 
 def gerar_assinatura_shopee(payload_str, timestamp):
-    """ Gera a assinatura exigida pela API de Afiliados da Shopee """
     base_string = f"{SHOPEE_APP_KEY}{timestamp}{payload_str}{SHOPEE_APP_SECRET}"
     return hashlib.sha256(base_string.encode('utf-8')).hexdigest()
 
 def buscar_ofertas_shopee():
-    """ Faz a busca rotativa com os termos atualizados e valida os preços """
     termos_pesquisa = list(LIMITES_PRECO.keys())
     random.shuffle(termos_pesquisa)
     
@@ -58,9 +50,10 @@ def buscar_ofertas_shopee():
         url = "https://open-api.affiliate.shopee.com.br/graphql"
         timestamp = int(time.time())
 
+        # GraphQL Query otimizada
         query = """
         query ProductOfferV2($keyword: String) {
-          productOfferV2(keyword: $keyword, limit: 10) {
+          productOfferV2(keyword: $keyword, limit: 20) {
             nodes {
               itemId
               productName
@@ -94,11 +87,13 @@ def buscar_ofertas_shopee():
                 
                 for item in items:
                     if e_produto_valido(item, termo):
+                        preco_antigo = float(item.get("priceBeforeDiscount") or item.get("price") or 0)
+                        
                         ofertas_encontradas.append({
                             "item_id": str(item.get("itemId")),
                             "title": item.get("productName"),
                             "price": float(item.get("price")),
-                            "old_price": float(item.get("priceBeforeDiscount") or item.get("price")),
+                            "old_price": preco_antigo if preco_antigo > float(item.get("price")) else float(item.get("price")),
                             "link": item.get("offerLink"),
                             "image": item.get("imageUrl")
                         })
