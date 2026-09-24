@@ -2,7 +2,7 @@ import time
 import requests
 from fetcher import buscar_ofertas_shopee
 from formatter import formatar_mensagem_telegram
-from config import TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, INTERVALO_VERIFICACAO_MINUTOS
+from config import TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, INTERVALO_VERIFICACAO_MINUTOS
 
 # Conjunto para salvar os IDs dos produtos já enviados e evitar duplicações
 itens_enviados = set()
@@ -11,7 +11,7 @@ def enviar_mensagem_telegram(texto, imagem_url=None):
     """ Envia mensagem com foto ou texto para o canal do Telegram via API HTTP """
     try:
         if imagem_url:
-            url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto"
+            url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendPhoto"
             payload = {
                 "chat_id": TELEGRAM_CHAT_ID,
                 "photo": imagem_url,
@@ -19,7 +19,7 @@ def enviar_mensagem_telegram(texto, imagem_url=None):
                 "parse_mode": "HTML"
             }
         else:
-            url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+            url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
             payload = {
                 "chat_id": TELEGRAM_CHAT_ID,
                 "text": texto,
