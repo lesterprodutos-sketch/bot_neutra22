@@ -1,39 +1,40 @@
-import config
+import requests
+from config import TELEGRAM_TOKEN, TELEGRAM_CHAT_ID
 
-def calcular_desconto(preco_antigo: float, preco_atual: float) -> int:
-    if preco_antigo <= preco_atual or preco_antigo == 0:
-        return 0
-    return int(round(((preco_antigo - preco_atual) / preco_antigo) * 100))
-
-def validar_oferta(item: dict) -> bool:
-    titulo = item.get("titulo", "").lower()
-    preco = item.get("preco_atual", 0)
-    preco_antigo = item.get("preco_antigo", 0)
-
-    if preco <= 0 or preco > config.PRECO_MAXIMO:
-        return False
-
-    desconto = calcular_desconto(preco_antigo, preco)
-    if desconto < config.DESCONTO_MINIMO:
-        return False
-
-    if any(proibido in titulo for proibido in config.TERMOS_PROIBIDOS):
-        return False
-
-    if not any(kw in titulo for kw in config.PALAVRAS_CHAVE_TECH):
-        return False
-
-    return True
-
-def formatar_mensagem_telegram(item: dict) -> str:
-    desconto = calcular_desconto(item["preco_antigo"], item["preco_atual"])
+def enviar_mensagem_telegram(oferta):
+    """ Formata a mensagem e envia diretamente para o Telegram """
+    preco_antigo = f"~R$ {oferta['old_price']:.2f}~" if oferta.get('old_price') and oferta['old_price'] > oferta['price'] else ""
     
-    msg = (
-        f"🔥 <b>PROMOÇÃO IMPERDÍVEL SHOPEE!</b>\n\n"
-        f"📦 <b>{item['titulo']}</b>\n\n"
-        f"❌ De: <s>R$ {item['preco_antigo']:.2f}</s>\n"
-        f"✅ Por: <b>R$ {item['preco_atual']:.2f}</b> ({desconto}% OFF)\n\n"
-        f"🛒 <b>Compre aqui:</b> <a href='{item['url']}'>Acessar Oferta na Shopee</a>\n\n"
-        f"⚠️ <i>Estoque e preço sujeitos a alteração.</i>"
+    texto = (
+        f"🔥 **{oferta['title']}**\n\n"
+        f"💰 De: {preco_antigo}\n"
+        f"🏷️ **Por: R$ {oferta['price']:.2f}**\n\n"
+        f"🔗 [GARANTIR OFERTA AQUI]({oferta['link']})"
     )
-    return msg
+
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendPhoto"
+    payload = {
+        "chat_id": TELEGRAM_CHAT_ID,
+        "caption": texto,
+        "parse_mode": "Markdown",
+        "photo": oferta.get('image', '')
+    }
+
+    try:
+        # Tenta enviar com foto
+        response = requests.post(url, data=payload, timeout=10)
+        if response.status_code == 200:
+            return True
+        else:
+            # Se falhar a foto, envia apenas o texto
+            url_txt = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
+            payload_txt = {
+                "chat_id": TELEGRAM_CHAT_ID,
+                "text": texto,
+                "parse_mode": "Markdown"
+            }
+            res_txt = requests.post(url_txt, data=payload_txt, timeout=10)
+            return res_txt.status_code == 200
+    except Exception as e:
+        print(f"❌ Erro ao enviar mensagem para o Telegram: {e}")
+        return False
