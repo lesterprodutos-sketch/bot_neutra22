@@ -88,7 +88,6 @@ def buscar_ofertas_shopee():
                     continue
 
                 items = data.get("data", {}).get("productOfferV2", {}).get("nodes", []) or []
-                print(f"🔎 Termo '{termo}' -> Encontrados {len(items)} produtos na API.")
 
                 for item in items:
                     if e_produto_valido(item, termo):
@@ -98,7 +97,7 @@ def buscar_ofertas_shopee():
                             "item_id": str(item.get("itemId")),
                             "title": item.get("productName"),
                             "price": preco,
-                            "old_price": preco,  # Mantem padronizado para o formatter
+                            "old_price": preco,
                             "link": item.get("offerLink"),
                             "image": item.get("imageUrl")
                         })

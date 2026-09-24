@@ -1,40 +1,16 @@
-import requests
-from config import TELEGRAM_TOKEN, TELEGRAM_CHAT_ID
+def formatar_mensagem_telegram(oferta):
+    titulo = oferta.get("title", "Produto sem título")
+    preco = oferta.get("price", 0.0)
+    preco_antigo = oferta.get("old_price", 0.0)
+    link = oferta.get("link", "")
 
-def enviar_mensagem_telegram(oferta):
-    """ Formata a mensagem e envia diretamente para o Telegram """
-    preco_antigo = f"~R$ {oferta['old_price']:.2f}~" if oferta.get('old_price') and oferta['old_price'] > oferta['price'] else ""
+    texto = f"🔥 <b>{titulo}</b>\n\n"
     
-    texto = (
-        f"🔥 **{oferta['title']}**\n\n"
-        f"💰 De: {preco_antigo}\n"
-        f"🏷️ **Por: R$ {oferta['price']:.2f}**\n\n"
-        f"🔗 [GARANTIR OFERTA AQUI]({oferta['link']})"
-    )
+    # Exibe o "De:" APENAS se o preço antigo for estritamente maior que o preço promocional
+    if preco_antigo > preco:
+        texto += f"🏷️ <s>De: R$ {preco_antigo:.2f}</s>\n"
+    
+    texto += f"💥 <b>Por: R$ {preco:.2f}</b>\n\n"
+    texto += f"🛒 <a href='{link}'>GARANTIR OFERTA AQUI</a>"
 
-    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendPhoto"
-    payload = {
-        "chat_id": TELEGRAM_CHAT_ID,
-        "caption": texto,
-        "parse_mode": "Markdown",
-        "photo": oferta.get('image', '')
-    }
-
-    try:
-        # Tenta enviar com foto
-        response = requests.post(url, data=payload, timeout=10)
-        if response.status_code == 200:
-            return True
-        else:
-            # Se falhar a foto, envia apenas o texto
-            url_txt = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage"
-            payload_txt = {
-                "chat_id": TELEGRAM_CHAT_ID,
-                "text": texto,
-                "parse_mode": "Markdown"
-            }
-            res_txt = requests.post(url_txt, data=payload_txt, timeout=10)
-            return res_txt.status_code == 200
-    except Exception as e:
-        print(f"❌ Erro ao enviar mensagem para o Telegram: {e}")
-        return False
+    return texto

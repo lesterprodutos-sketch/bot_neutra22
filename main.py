@@ -1,36 +1,41 @@
 import time
-from config import INTERVALO_VERIFICACAO_MINUTOS
 from fetcher import buscar_ofertas_shopee
-from database import ja_foi_enviado, registrar_envio
-from formatter import enviar_mensagem_telegram
+from formatter import formatar_mensagem_telegram
+from telegram import enviar_mensagem_telegram
+from config import INTERVALO_VERIFICACAO_MINUTOS
 
-def iniciar_bot():
-    print("🚀 Bot da Shopee iniciado com filtros de preço calibrados!")
-    print(f"⏱️ Intervalo configurado: {INTERVALO_VERIFICACAO_MINUTOS} minutos.")
+# Conjunto para salvar os IDs dos produtos que já foram enviados
+itens_enviados = set()
 
+def rodar_bot():
+    print("🚀 Bot iniciado!")
+    
     while True:
-        try:
-            print("\n🔍 Buscando novas ofertas qualificadas...")
-            ofertas = buscar_ofertas_shopee()
+        print("\n🔍 Buscando novas ofertas qualificadas...")
+        ofertas = buscar_ofertas_shopee()
+        
+        enviadas_no_ciclo = 0
+        
+        for oferta in ofertas:
+            item_id = oferta.get("item_id")
             
-            enviadas = 0
-            for oferta in ofertas:
-                if not ja_foi_enviado(oferta['item_id']):
-                    sucesso = enviar_mensagem_telegram(oferta)
-                    if sucesso:
-                        registrar_envio(oferta['item_id'])
-                        enviadas += 1
-                        time.sleep(3)  # Intervalo de 3 segundos entre envios
+            # Se o produto já foi postado antes, pula ele
+            if item_id in itens_enviados:
+                continue
             
-            print(f"✅ Ciclo concluído. {enviadas} oferta(s) enviada(s).")
+            mensagem = formatar_mensagem_telegram(oferta)
+            imagem = oferta.get("image")
             
-        except Exception as e:
-            print(f"❌ Erro durante o ciclo de busca: {e}")
-
-        # Aguarda o tempo configurado (5 minutos)
-        tempo_espera = INTERVALO_VERIFICACAO_MINUTOS * 60
+            sucesso = enviar_mensagem_telegram(mensagem, imagem)
+            
+            if sucesso:
+                itens_enviados.add(item_id)
+                enviadas_no_ciclo += 1
+                time.sleep(3)  # Pausa de 3 segundos entre envios
+        
+        print(f"✅ Ciclo concluído. {enviadas_no_ciclo} oferta(s) enviada(s).")
         print(f"⏳ Aguardando {INTERVALO_VERIFICACAO_MINUTOS} minutos até a próxima busca...")
-        time.sleep(tempo_espera)
+        time.sleep(INTERVALO_VERIFICACAO_MINUTOS * 60)
 
 if __name__ == "__main__":
-    iniciar_bot()
+    rodar_bot()
