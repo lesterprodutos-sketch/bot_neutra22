@@ -6,7 +6,7 @@ def formatar_mensagem_telegram(oferta):
 
     texto = f"🔥 <b>{titulo}</b>\n\n"
     
-    # Exibe o "De:" APENAS se o preço antigo for estritamente maior que o preço promocional
+    # Exibe o "De:" APENAS se o preço antigo for maior que o preço promocional
     if preco_antigo > preco:
         texto += f"🏷️ <s>De: R$ {preco_antigo:.2f}</s>\n"
     
