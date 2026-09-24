@@ -10,10 +10,6 @@ from config import (
     SHOPEE_APP_SECRET
 )
 
-# Filtro de qualidade mais flexível para destravar o bot
-NOTA_MINIMA = 4.0
-VENDAS_MINIMAS = 1
-
 def e_produto_valido(item, termo_busca):
     try:
         preco_promocional = float(item.get("price", 0))
@@ -26,16 +22,9 @@ def e_produto_valido(item, termo_busca):
         if preco_promocional > teto_maximo:
             return False
 
-        # Validação de Qualidade
+        # Valida nota se existir
         rating = float(item.get("ratingStar") or 0.0)
-        vendas = int(item.get("historicalSold") or 0)
-
-        # Só rejeita se o item TIVER nota cadastrada e for menor que 4.0
-        if 0 < rating < NOTA_MINIMA:
-            return False
-
-        # Garante ao menos 1 venda realizada
-        if vendas < VENDAS_MINIMAS:
+        if 0 < rating < 4.0:
             return False
 
         return True
@@ -76,7 +65,7 @@ def buscar_ofertas_shopee():
             "query": query,
             "variables": {
                 "keyword": termo,
-                "limit": 10
+                "limit": 30
             }
         }
 
@@ -89,14 +78,12 @@ def buscar_ofertas_shopee():
         }
 
         try:
-            # Timeout aumentado de 8s para 25s para evitar erros de conexão na Shopee
             response = requests.post(url, headers=headers, data=payload_str, timeout=25)
             
             if response.status_code == 200:
                 data = response.json()
                 items = data.get("data", {}).get("productOfferV2", {}).get("nodes", []) or []
 
-                count_categoria = 0
                 for item in items:
                     if e_produto_valido(item, termo):
                         preco = float(item.get("price", 0))
@@ -112,9 +99,6 @@ def buscar_ofertas_shopee():
                             "vendas": int(item.get("historicalSold") or 0),
                             "categoria": termo.lower().strip()
                         })
-                        count_categoria += 1
-                        if count_categoria >= 2:
-                            break
         except Exception as e:
             print(f"❌ Erro/Timeout na busca de '{termo}': {e}")
 
