@@ -17,18 +17,25 @@ def e_produto_valido(item, termo_busca):
             return False
 
         termo_limpo = termo_busca.lower().strip()
-        teto_maximo = LIMITES_PRECO.get(termo_limpo, PRECO_MAXIMO_PADRAO)
+        # Procura o teto do preço ignorando diferenças de maiúsculas/minúsculas
+        teto_maximo = PRECO_MAXIMO_PADRAO
+        for chave, valor in LIMITES_PRECO.items():
+            if chave.lower().strip() == termo_limpo:
+                teto_maximo = valor
+                break
 
         if preco_promocional > teto_maximo:
+            print(f"⚠️ Rejeitado por Preço: '{item.get('productName')[:30]}' (R$ {preco_promocional} > Teto R$ {teto_maximo})")
             return False
 
-        # Valida nota se existir
+        # Valida avaliação se existir
         rating = float(item.get("ratingStar") or 0.0)
         if 0 < rating < 4.0:
+            print(f"⚠️ Rejeitado por Nota Baixa: '{item.get('productName')[:30]}' (Nota: {rating})")
             return False
 
         return True
-    except Exception:
+    except Exception as e:
         return False
 
 def gerar_assinatura_shopee(payload_str, timestamp):
@@ -42,7 +49,10 @@ def buscar_ofertas_shopee():
     ofertas_encontradas = []
     url = "https://open-api.affiliate.shopee.com.br/graphql"
 
-    for termo in termos_pesquisa:
+    # Seleciona 5 termos por ciclo para evitar requisições pesadas
+    termos_ciclo = termos_pesquisa[:5]
+
+    for termo in termos_ciclo:
         timestamp = int(time.time())
 
         query = """
@@ -65,7 +75,7 @@ def buscar_ofertas_shopee():
             "query": query,
             "variables": {
                 "keyword": termo,
-                "limit": 30
+                "limit": 20
             }
         }
 
@@ -78,7 +88,7 @@ def buscar_ofertas_shopee():
         }
 
         try:
-            response = requests.post(url, headers=headers, data=payload_str, timeout=25)
+            response = requests.post(url, headers=headers, data=payload_str, timeout=15)
             
             if response.status_code == 200:
                 data = response.json()
@@ -100,6 +110,6 @@ def buscar_ofertas_shopee():
                             "categoria": termo.lower().strip()
                         })
         except Exception as e:
-            print(f"❌ Erro/Timeout na busca de '{termo}': {e}")
+            print(f"❌ Erro na busca de '{termo}': {e}")
 
     return ofertas_encontradas
