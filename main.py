@@ -20,14 +20,14 @@ def iniciar_bot():
                     if sucesso:
                         registrar_envio(oferta['item_id'])
                         enviadas += 1
-                        time.sleep(3)  # Intervalo de 3 segundos entre mensagens no Telegram
+                        time.sleep(3)  # Intervalo de 3 segundos entre envios
             
             print(f"✅ Ciclo concluído. {enviadas} oferta(s) enviada(s).")
             
         except Exception as e:
             print(f"❌ Erro durante o ciclo de busca: {e}")
 
-        # Aguarda 5 minutos (300 segundos) para o próximo ciclo
+        # Aguarda o tempo configurado (5 minutos)
         tempo_espera = INTERVALO_VERIFICACAO_MINUTOS * 60
         print(f"⏳ Aguardando {INTERVALO_VERIFICACAO_MINUTOS} minutos até a próxima busca...")
         time.sleep(tempo_espera)
