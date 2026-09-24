@@ -1,24 +1,62 @@
 import time
 import random
 import re
+import json
+import os
 import requests
 from fetcher import buscar_ofertas_shopee
 from formatter import formatar_mensagem_telegram
 from config import TELEGRAM_TOKEN, TELEGRAM_CHAT_ID, INTERVALO_VERIFICACAO_MINUTOS
 
-# Histórico para evitar enviar o mesmo produto exatamente (por ID)
-itens_enviados = set()
+ARQUIVO_HISTORICO = "historico_enviados.json"
 
-def normalizar_titulo(titulo):
-    """
-    Extrai as primeiras 3 palavras principais do título para identificar 
-    se é um produto similar/variante no mesmo ciclo.
-    """
-    # Remove caracteres especiais e passa para minúsculo
-    texto_limpo = re.sub(r'[^a-zA-Z0-9\s]', '', titulo.lower())
-    palavras = texto_limpo.split()
-    # Pega as 3 primeiras palavras (ex: 'mouse gamer sem', 'placa mae b550')
-    return " ".join(palavras[:3]) if len(palavras) >= 3 else texto_limpo
+# Palavras que eliminam produtos fora do foco de PC Gamer / Tecnologia
+PALAVRAS_PROIBIDAS = [
+    "cabelo", "barba", "bebedouro", "ar condicionado", "ar-condicionado", 
+    "barbeador", "aparador", "cortador", "ventilador de mesa", "umidificador"
+]
+
+def carregar_historico():
+    """ Carrega os IDs já enviados do arquivo JSON para não perder memória no restart """
+    if os.path.exists(ARQUIVO_HISTORICO):
+        try:
+            with open(ARQUIVO_HISTORICO, "r", encoding="utf-8") as f:
+                return set(json.load(f))
+        except Exception:
+            return set()
+    return set()
+
+def salvar_historico(historico):
+    """ Salva o histórico de IDs no arquivo JSON """
+    try:
+        # Mantém apenas os últimos 1000 IDs para o arquivo não crescer infinitamente
+        lista_ids = list(historico)[-1000:]
+        with open(ARQUIVO_HISTORICO, "w", encoding="utf-8") as f:
+            json.dump(lista_ids, f)
+    except Exception as e:
+        print(f"Erro ao salvar histórico: {e}")
+
+def eh_produto_relevante(titulo):
+    """ Verifica se o título contém alguma palavra proibida """
+    titulo_lower = titulo.lower()
+    for palavra in PALAVRAS_PROIBIDAS:
+        if palavra in titulo_lower:
+            return False
+    return True
+
+def extrair_palavras_chave(titulo):
+    """ Extrai as palavras principais do título para evitar modelos parecidos """
+    texto_limpo = re.sub(r'[^a-zA-Z0-9\s]', ' ', titulo.lower())
+    palavras = [p for p in texto_limpo.split() if len(p) > 2]
+    return set(palavras)
+
+def sao_similares(set1, set2, threshold=0.5):
+    """ Calcula a similaridade entre dois títulos (Jaccard Index) """
+    if not set1 or not set2:
+        return False
+    intersecao = set1.intersection(set2)
+    uniao = set1.union(set2)
+    return (len(intersecao) / len(uniao)) >= threshold
 
 def enviar_mensagem_telegram(texto, imagem_url=None):
     """ Envia mensagem com foto ou texto para o canal do Telegram via API HTTP """
@@ -47,31 +85,46 @@ def enviar_mensagem_telegram(texto, imagem_url=None):
         return False
 
 def rodar_bot():
-    print("🚀 Bot iniciado com sucesso e sistema de variação ativado!")
-    
+    print("🚀 Bot iniciado com filtro avançado e histórico persistente!")
+    itens_enviados = carregar_historico()
+
     while True:
         print("\n🔍 Buscando novas ofertas qualificadas...")
         ofertas = buscar_ofertas_shopee()
         
-        # 1. EMBARALHA todas as ofertas coletadas para misturar categorias (Mouse, Teclado, Monitor, etc.)
+        # Embaralha para alternar entre diferentes categorias
         random.shuffle(ofertas)
         
         enviadas_no_ciclo = 0
-        titulos_enviados_no_ciclo = set()
-        
+        palavras_enviadas_no_ciclo = []
+        MAX_ENVIOS_POR_CICLO = 4  # Envia no máximo 4 ofertas por ciclo para manter o canal limpo
+
         for oferta in ofertas:
+            if enviadas_no_ciclo >= MAX_ENVIOS_POR_CICLO:
+                break
+
             item_id = oferta.get("item_id")
             titulo = oferta.get("title", "")
             
-            # Se o produto exato já foi enviado em ciclos anteriores, pula
+            # 1. Ignora produtos já enviados no passado
             if item_id in itens_enviados:
                 continue
             
-            # 2. FILTRO DE SIMILARIDADE: Evita variações parecidas no mesmo ciclo (ex: Kit 2 fans, Kit 3 fans)
-            chave_titulo = normalizar_titulo(titulo)
-            if chave_titulo in titulos_enviados_no_ciclo:
+            # 2. Ignora produtos fora do escopo (Blacklist)
+            if not eh_produto_relevante(titulo):
                 continue
-            
+
+            # 3. Ignora produtos com títulos muito parecidos no mesmo ciclo
+            palavras_atuais = extrair_palavras_chave(titulo)
+            produto_repetido = False
+            for palavras_anteriores in palavras_enviadas_no_ciclo:
+                if sao_similares(palavras_atuais, palavras_anteriores, threshold=0.45):
+                    produto_repetido = True
+                    break
+
+            if produto_repetido:
+                continue
+
             mensagem = formatar_mensagem_telegram(oferta)
             imagem = oferta.get("image")
             
@@ -79,13 +132,14 @@ def rodar_bot():
             
             if sucesso:
                 itens_enviados.add(item_id)
-                titulos_enviados_no_ciclo.add(chave_titulo)
+                salvar_historico(itens_enviados)
+                palavras_enviadas_no_ciclo.append(palavras_atuais)
                 enviadas_no_ciclo += 1
                 
-                # Intervalo de 5 segundos entre cada postagem para não poluir o grupo de uma vez
-                time.sleep(5)
+                # Aguarda 8 segundos entre cada envio
+                time.sleep(8)
         
-        print(f"✅ Ciclo concluído. {enviadas_no_ciclo} oferta(s) variada(s) enviada(s).")
+        print(f"✅ Ciclo concluído. {enviadas_no_ciclo} oferta(s) selecionada(s) e enviada(s).")
         print(f"⏳ Aguardando {INTERVALO_VERIFICACAO_MINUTOS} minutos até a próxima busca...")
         time.sleep(INTERVALO_VERIFICACAO_MINUTOS * 60)
 
