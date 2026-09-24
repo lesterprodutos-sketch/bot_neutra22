@@ -15,15 +15,12 @@ def e_produto_valido(item, termo_busca):
     try:
         preco_promocional = float(item.get("price", 0))
         
-        # Se preço for 0 ou inválido, descarta
         if preco_promocional <= 0:
             return False
 
-        # Validação do Teto Máximo de Preço por Categoria
         termo_limpo = termo_busca.lower().strip()
         teto_maximo = LIMITES_PRECO.get(termo_limpo, PRECO_MAXIMO_PADRAO)
 
-        # Regra de Ouro: Se o produto custa até o limite que você definiu, ele é VÁLIDO!
         if preco_promocional > teto_maximo:
             return False
 
@@ -41,19 +38,19 @@ def buscar_ofertas_shopee():
     random.shuffle(termos_pesquisa)
     
     ofertas_encontradas = []
-    termos_rodada = termos_pesquisa[:40]
+    # Testamos 15 termos por ciclo para evitar throttling da API
+    termos_rodada = termos_pesquisa[:15]
+
+    url = "https://open-api.affiliate.shopee.com.br/graphql"
 
     for termo in termos_rodada:
         teto = LIMITES_PRECO.get(termo, PRECO_MAXIMO_PADRAO)
-        print(f"🔎 Pesquisando termo: '{termo}' (Teto Máximo: R$ {teto:.2f})")
-        
-        url = "https://open-api.affiliate.shopee.com.br/graphql"
         timestamp = int(time.time())
 
-        # GraphQL Query otimizada
+        # Query GraphQL simplificada
         query = """
-        query ProductOfferV2($keyword: String) {
-          productOfferV2(keyword: $keyword, limit: 20) {
+        query productOfferV2($keyword: String, $limit: Int) {
+          productOfferV2(keyword: $keyword, limit: $limit) {
             nodes {
               itemId
               productName
@@ -68,10 +65,14 @@ def buscar_ofertas_shopee():
 
         payload = {
             "query": query,
-            "variables": {"keyword": termo}
+            "variables": {
+                "keyword": termo,
+                "limit": 10
+            }
         }
 
-        payload_str = json.dumps(payload)
+        # Formatacao estrita do JSON para a assinatura SHA256
+        payload_str = json.dumps(payload, separators=(',', ':'))
         signature = gerar_assinatura_shopee(payload_str, timestamp)
 
         headers = {
@@ -81,10 +82,18 @@ def buscar_ofertas_shopee():
 
         try:
             response = requests.post(url, headers=headers, data=payload_str, timeout=10)
+            
             if response.status_code == 200:
                 data = response.json()
-                items = data.get("data", {}).get("productOfferV2", {}).get("nodes", [])
                 
+                # Exibe se a API GraphQL retornou erros internos de autenticacao/query
+                if "errors" in data:
+                    print(f"⚠️ API Shopee Recusou '{termo}': {data['errors'][0].get('message')}")
+                    continue
+
+                items = data.get("data", {}).get("productOfferV2", {}).get("nodes", []) or []
+                print(f"🔎 Termo '{termo}' -> Retornou {len(items)} produtos da API.")
+
                 for item in items:
                     if e_produto_valido(item, termo):
                         preco_antigo = float(item.get("priceBeforeDiscount") or item.get("price") or 0)
@@ -98,7 +107,7 @@ def buscar_ofertas_shopee():
                             "image": item.get("imageUrl")
                         })
             else:
-                print(f"⚠️ Erro na resposta da Shopee para '{termo}': {response.status_code}")
+                print(f"❌ Erro HTTP {response.status_code} na Shopee para '{termo}'")
         except Exception as e:
             print(f"❌ Falha de conexão ao buscar '{termo}': {e}")
 
