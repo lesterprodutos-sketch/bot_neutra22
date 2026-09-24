@@ -3,10 +3,14 @@ def formatar_mensagem_telegram(oferta):
     preco = oferta.get("price", 0.0)
     preco_antigo = oferta.get("old_price", 0.0)
     link = oferta.get("link", "")
+    rating = oferta.get("rating", 0.0)
+    vendas = oferta.get("vendas", 0)
 
     texto = f"🔥 <b>{titulo}</b>\n\n"
     
-    # Exibe o "De:" APENAS se o preço antigo for maior que o preço promocional
+    if rating > 0:
+        texto += f"⭐ <b>Avaliação: {rating:.1f}/5.0</b> ({vendas}+ vendidos)\n"
+
     if preco_antigo > preco:
         texto += f"🏷️ <s>De: R$ {preco_antigo:.2f}</s>\n"
     
